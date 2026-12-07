@@ -163,7 +163,7 @@ jobs:
           set -euo pipefail
           case "$REF" in ghcr.io/agivietnam/*@sha256:*) ;; *) echo "::error::no image digest from the build job: $REF"; exit 1;; esac
           for v in DEPLOY_PORT DEPLOY_BASE PROJECT_DIR BRANCH GIT_SHA REF SERVICES INFRA GHCR_USER; do
-            case "${!v}" in *[!A-Za-z0-9._/@:, -]*) echo "::error::unsafe characters in $v"; exit 1;; esac
+            case "${!v}" in *[!A-Za-z0-9._/@:,\ -]*) echo "::error::unsafe characters in $v"; exit 1;; esac
           done
           keep=2; case "$BRANCH" in main|master) keep=0 ;; esac   # image prune: DEV/STAGE only, never PROD
           umask 077
