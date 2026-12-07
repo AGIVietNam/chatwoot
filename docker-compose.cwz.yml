@@ -1,0 +1,123 @@
+# Deploy compose file for the Chatwoot fork. CI builds the image, pushes it to GHCR and the deploy job
+# (.github/remote-deploy.sh) runs on the server in /root/projects/cwz/chatwoot, which holds the server-side .env
+# (not in git):
+#   CHATWOOT_IMAGE=ghcr.io/agivietnam/chatwoot@sha256:... \
+#     docker compose -p cwz-chatwoot -f docker-compose.yml --env-file .env up -d --no-deps rails sidekiq
+# - the image is pinned by digest through CHATWOOT_IMAGE; the :develop tag is only the default for a manual run;
+# - postgres and redis are INFRA: the deploy starts them if missing and never recreates them (data lives in volumes);
+# - rails and sidekiq share the env file through the x-chatwoot anchor; `${X:?}` = required;
+# - the host port comes from HOST_PORT in .env and is bound to loopback: nginx (cw.v365.vn) is the only way in;
+# - migrations: the deploy runs `bundle exec rails db:chatwoot_prepare` with the new image BEFORE the swap.
+x-chatwoot: &chatwoot
+  image: ${CHATWOOT_IMAGE:-ghcr.io/agivietnam/chatwoot:develop}
+  env_file: .env
+  restart: always
+  networks: [default, cwz]
+  volumes:
+    - storage_data:/app/storage
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  rails:
+    <<: *chatwoot
+    container_name: cwz-chatwoot-rails
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    ports:
+      - "127.0.0.1:${HOST_PORT:?HOST_PORT is required}:3000"
+    entrypoint: ["docker/entrypoints/rails.sh"]
+    command: ["bundle", "exec", "rails", "s", "-p", "3000", "-b", "0.0.0.0"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api | grep -q queue_services"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 90s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1536M
+
+  sidekiq:
+    <<: *chatwoot
+    container_name: cwz-chatwoot-sidekiq
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    command: ["bundle", "exec", "sidekiq", "-C", "config/sidekiq.yml"]
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f sidekiq >/dev/null"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1024M
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: cwz-chatwoot-postgres
+    restart: always
+    environment:
+      POSTGRES_DB: ${POSTGRES_DATABASE:-chatwoot}
+      POSTGRES_USER: ${POSTGRES_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USERNAME:-postgres} -d ${POSTGRES_DATABASE:-chatwoot}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+
+  redis:
+    image: redis:7-alpine
+    container_name: cwz-chatwoot-redis
+    restart: always
+    command: ["sh", "-c", "redis-server --requirepass \"$$REDIS_PASSWORD\" --appendonly yes"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+volumes:
+  storage_data:
+  postgres_data:
+  redis_data:
+
+networks:
+  cwz:
+    external: true
+    name: cwz
