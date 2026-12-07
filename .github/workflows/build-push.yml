@@ -1,0 +1,194 @@
+name: build-push
+
+# check -> build & push the image to GHCR -> SSH into the server -> docker compose up (by digest).
+# Same shape as the Avory backends (avory-integration-service): the image is built once in CI, the server never
+# builds and OpenShip is not involved. Target: /root/projects/cwz/chatwoot on the cwz server.
+#
+# GitHub configuration (suffix <ENV> = DEV | STAGE | PROD, picked from the branch name):
+#   vars.DEPLOY_<ENV>_HOST       server address
+#   vars.DEPLOY_<ENV>_BASE       directory that holds the project directories on that server (/root/projects/cwz)
+#   vars.DEPLOY_<ENV>_HOST_KEY   pinned known_hosts line (ssh-keyscan -t ed25519 <host>), never trust-on-first-use
+#   vars.DEPLOY_<ENV>_USER       optional, default root
+#   vars.DEPLOY_<ENV>_PORT       optional, default 22 (the cwz server listens on 2222; known_hosts line is then `[host]:port ssh-ed25519 ...`)
+#   secrets.DEPLOY_<ENV>_SSH_KEY private key whose public half is in the server's authorized_keys
+# A missing value turns the deploy off (warning + summary, never a silent green run) and never falls through to
+# another environment; check, build and push still run. Add `stage` / `main` to `on.push.branches` and drop the
+# `develop` condition of the deploy job when those environments exist.
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    branches: [develop]
+  workflow_dispatch:
+
+concurrency:
+  group: build-push-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shell script lint
+        run: shellcheck .github/remote-deploy.sh
+      - name: Compose file is valid with dummy env
+        run: |
+          # `env_file: .env` is read when the file is parsed, so the check needs a throw-away .env next to the compose file
+          printf 'HOST_PORT=3300\nPOSTGRES_PASSWORD=x\nREDIS_PASSWORD=x\n' > .env
+          docker network create cwz >/dev/null 2>&1 || true
+          docker compose -p cwz-chatwoot -f docker-compose.cwz.yml --env-file .env config -q
+          rm -f .env
+
+  image:
+    needs: check
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/agivietnam/chatwoot
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+      # Community edition only (decision of the plan): strip enterprise/ like upstream's publish_foss_docker.yml does,
+      # so the deployed image never contains code under the enterprise licence.
+      - name: Strip enterprise code
+        run: |
+          rm -rf enterprise spec/enterprise
+      - name: Set Chatwoot edition
+        run: |
+          echo -en '\nENV CW_EDITION="ce"' >> docker/Dockerfile
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile
+          platforms: linux/amd64
+          provenance: false
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ github.ref_name }}
+            ${{ env.IMAGE }}:sha-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Digest
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          echo "pushed $IMAGE@$DIGEST"
+          echo "Image: \`$IMAGE@$DIGEST\`" >> "$GITHUB_STEP_SUMMARY"
+
+  target:
+    needs: image
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      key: ${{ steps.k.outputs.key }}
+    steps:
+      - id: k
+        run: |
+          case "$GITHUB_REF_NAME" in
+            main|master) k=PROD ;;
+            stage) k=STAGE ;;
+            *) k=DEV ;;
+          esac
+          echo "key=$k" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    name: Deploy to server
+    needs: [image, target]
+    if: github.event_name != 'pull_request' && github.ref_name == 'develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: deploy-${{ github.ref_name }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      # The server pulls the image with this short-lived token, so it needs no standing GHCR login of its own.
+      packages: read
+    env:
+      DEPLOY_HOST: ${{ vars[format('DEPLOY_{0}_HOST', needs.target.outputs.key)] || 'PLACEHOLDER_DEPLOY_HOST' }}
+      DEPLOY_BASE: ${{ vars[format('DEPLOY_{0}_BASE', needs.target.outputs.key)] || 'PLACEHOLDER_DEPLOY_BASE' }}
+      DEPLOY_USER: ${{ vars[format('DEPLOY_{0}_USER', needs.target.outputs.key)] || 'root' }}
+      DEPLOY_PORT: ${{ vars[format('DEPLOY_{0}_PORT', needs.target.outputs.key)] || '22' }}
+      DEPLOY_HOST_KEY: ${{ vars[format('DEPLOY_{0}_HOST_KEY', needs.target.outputs.key)] || 'PLACEHOLDER_DEPLOY_HOST_KEY' }}
+      DEPLOY_SSH_KEY: ${{ secrets[format('DEPLOY_{0}_SSH_KEY', needs.target.outputs.key)] || 'PLACEHOLDER_DEPLOY_SSH_KEY' }}
+      REF: ghcr.io/agivietnam/chatwoot@${{ needs.image.outputs.digest }}
+      PROJECT_DIR: chatwoot
+      SERVICES: rails,sidekiq
+      INFRA: postgres redis
+      MIGRATE_CMD: bundle exec rails db:chatwoot_prepare
+      BRANCH: ${{ github.ref_name }}
+      GIT_SHA: ${{ github.sha }}
+      GHCR_USER: ${{ github.actor }}
+      GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Deploy gate
+        id: gate
+        run: |
+          for v in DEPLOY_HOST DEPLOY_BASE DEPLOY_HOST_KEY DEPLOY_SSH_KEY; do
+            val="${!v}"
+            case "$val" in
+              ""|PLACEHOLDER_*)
+                echo "::warning::Deploy is NOT configured ($v is empty): the image was built and pushed but nothing was deployed"
+                echo "### Deploy skipped: \`$v\` is not set for this environment" >> "$GITHUB_STEP_SUMMARY"
+                echo "enabled=false" >> "$GITHUB_OUTPUT"
+                exit 0 ;;
+            esac
+          done
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy over SSH
+        if: steps.gate.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          case "$REF" in ghcr.io/agivietnam/*@sha256:*) ;; *) echo "::error::no image digest from the build job: $REF"; exit 1;; esac
+          for v in DEPLOY_PORT DEPLOY_BASE PROJECT_DIR BRANCH GIT_SHA REF SERVICES INFRA GHCR_USER; do
+            case "${!v}" in *[!A-Za-z0-9._/@:, -]*) echo "::error::unsafe characters in $v"; exit 1;; esac
+          done
+          keep=2; case "$BRANCH" in main|master) keep=0 ;; esac   # image prune: DEV/STAGE only, never PROD
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_HOST_KEY" > ~/.ssh/known_hosts
+          # Secrets and the compose file of this commit travel inside the ssh stream (stdin), never in a command
+          # line, so they do not show in `ps` on the server.
+          {
+            printf 'export GHCR_USER=%q GHCR_TOKEN=%q\n' "$GHCR_USER" "$GHCR_TOKEN"
+            printf 'export COMPOSE_B64=%q\n' "$(base64 < docker-compose.cwz.yml | tr -d '\n')"
+            printf 'export INFRA=%q MIGRATE_CMD=%q\n' "$INFRA" "$MIGRATE_CMD"
+            cat .github/remote-deploy.sh
+          } > "$RUNNER_TEMP/payload.sh"
+          # ssh exit 255 = connection problem. Retrying is safe: the remote script takes a lock and answers
+          # "SAME ... nothing to do" when the same digest is already running healthy.
+          for attempt in 1 2 3; do
+            rc=0
+            ssh -p "$DEPLOY_PORT" -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes \
+              -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+              -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=8 \
+              "$DEPLOY_USER@$DEPLOY_HOST" bash -s -- "$DEPLOY_BASE" "$PROJECT_DIR" "$GIT_SHA" "$REF" \
+              cwz-chatwoot "$SERVICES" "$keep" < "$RUNNER_TEMP/payload.sh" || rc=$?
+            [ "$rc" -ne 255 ] && exit "$rc"
+            echo "::warning::ssh connection failed (attempt $attempt/3), retrying in 10s"
+            sleep 10
+          done
+          exit 255
