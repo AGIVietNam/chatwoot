@@ -100,6 +100,8 @@ If you are looking for a stable version, please use the `master` or tags labelle
 
 ## Deployment
 
+The AGIVietNam fork's CI (`.github/workflows/build-push.yml`) prunes old rollback images on the DEV server after each healthy deploy, keeping the two newest per repository.
+
 ### Heroku one-click deploy
 
 Deploying Chatwoot to Heroku is a breeze. It's as simple as clicking this button:

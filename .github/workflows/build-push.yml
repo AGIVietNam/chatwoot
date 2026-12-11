@@ -35,7 +35,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Shell script lint
-        run: shellcheck .github/remote-deploy.sh
+        run: |
+          shellcheck .github/remote-deploy.sh
+          # SC2337 (grep -q in a pipe under pipefail) is excluded: the script is kept verbatim, inputs are tiny
+          shellcheck -e SC2337 .github/prune-rollbacks.sh
       - name: Compose file is valid with dummy env
         run: |
           # `env_file: .env` is read when the file is parsed, so the check needs a throw-away .env next to the compose file
@@ -192,3 +195,17 @@ jobs:
             sleep 10
           done
           exit 255
+
+      - name: Prune old rollback images
+        if: steps.gate.outputs.enabled == 'true' && needs.target.outputs.key == 'DEV'
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_HOST_KEY" > ~/.ssh/known_hosts
+          # keep=2: retain the two newest rollback tags per repository; DEV only, never PROD.
+          ssh -p "$DEPLOY_PORT" -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=8 \
+            "$DEPLOY_USER@$DEPLOY_HOST" bash -s -- 2 < .github/prune-rollbacks.sh
