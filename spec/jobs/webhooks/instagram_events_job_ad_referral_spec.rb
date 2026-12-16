@@ -1,10 +1,6 @@
 require 'rails_helper'
 
-describe Webhooks::InstagramEventsJob, 'ad referral' do
-  before do
-    stub_request(:post, /graph\.facebook\.com/)
-  end
-
+describe Webhooks::InstagramEventsJob, '#perform' do
   let!(:account) { create(:account) }
   let!(:channel) { create(:channel_instagram_fb_page, account: account, instagram_id: 'chatwoot-app-user-id-1') }
   let!(:inbox) { create(:inbox, channel: channel, account: account, greeting_enabled: false) }
@@ -18,6 +14,7 @@ describe Webhooks::InstagramEventsJob, 'ad referral' do
   end
 
   before do
+    stub_request(:post, /graph\.facebook\.com/)
     fb_object = double
     allow(Koala::Facebook::API).to receive(:new).and_return(fb_object)
     allow(fb_object).to receive(:get_object).and_return(
