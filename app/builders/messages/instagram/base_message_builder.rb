@@ -98,6 +98,9 @@ class Messages::Instagram::BaseMessageBuilder < Messages::Messenger::MessageBuil
     # Therefore, we need to check if the message already exists before creating it.
     return if message_already_exists?
 
+    record_ad_referral
+    return if ad_referral_only?
+
     return if message_content.blank? && all_unsupported_files?
 
     @message = conversation.messages.create!(message_params)
@@ -106,6 +109,16 @@ class Messages::Instagram::BaseMessageBuilder < Messages::Messenger::MessageBuil
     attachments.each do |attachment|
       process_attachment(attachment)
     end
+  end
+
+  def record_ad_referral
+    return if @outgoing_echo
+
+    Messages::Messenger::AdReferralRecorder.new(conversation, message[:referral]).perform
+  end
+
+  def ad_referral_only?
+    message[:referral].present? && message_content.blank? && attachments.blank?
   end
 
   def save_story_id

@@ -73,4 +73,8 @@ Rails.application.reloader.to_prepare do
   Facebook::Messenger::Bot.on :postback do |postback|
     Webhooks::FacebookEventsJob.perform_later(postback.to_json)
   end
+
+  Facebook::Messenger::Bot.on :referral do |referral|
+    Webhooks::FacebookEventsJob.perform_later(referral.to_json)
+  end
 end

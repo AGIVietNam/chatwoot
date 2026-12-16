@@ -39,4 +39,32 @@ describe Integrations::Facebook::MessageParser do
       expect(response).not_to be_echo
     end
   end
+
+  describe '#referral' do
+    let(:referral) { { 'ref' => 'summer', 'source' => 'ADS', 'type' => 'OPEN_THREAD', 'ad_id' => '123' } }
+
+    it 'reads a standalone referral event and marks it referral only' do
+      response = described_class.new({ messaging: { referral: referral } }.to_json)
+      expect(response.referral).to eq(referral)
+      expect(response).to be_referral_only
+    end
+
+    it 'reads the referral carried by a postback' do
+      response = described_class.new({ messaging: { postback: { title: 'Get Started', payload: 'x', referral: referral } } }.to_json)
+      expect(response.referral).to eq(referral)
+      expect(response).not_to be_referral_only
+    end
+
+    it 'reads the referral carried by a message' do
+      response = described_class.new({ messaging: { message: { mid: 'm1', text: 'hi', referral: referral } } }.to_json)
+      expect(response.referral).to eq(referral)
+      expect(response).not_to be_referral_only
+    end
+
+    it 'has no referral on a plain message' do
+      response = described_class.new({ messaging: { message: { mid: 'm1', text: 'hi' } } }.to_json)
+      expect(response.referral).to be_nil
+      expect(response).not_to be_referral_only
+    end
+  end
 end
