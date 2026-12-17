@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.1].define(version: 2026_12_14_130124) do
+ActiveRecord::Schema[7.1].define(version: 2026_12_17_022358) do
   # These extensions should be enabled to support this database
   enable_extension "pg_stat_statements"
   enable_extension "pg_trgm"
@@ -1435,6 +1435,24 @@ ActiveRecord::Schema[7.1].define(version: 2026_12_14_130124) do
     t.index ["inbox_id"], name: "index_inbox_capacity_limits_on_inbox_id"
   end
 
+  create_table "inbox_history_syncs", force: :cascade do |t|
+    t.integer "account_id", null: false
+    t.integer "inbox_id", null: false
+    t.integer "status", default: 0, null: false
+    t.integer "total_conversations"
+    t.integer "processed_conversations", default: 0, null: false
+    t.integer "failed_conversations", default: 0, null: false
+    t.integer "imported_messages", default: 0, null: false
+    t.string "cursor"
+    t.string "error_message"
+    t.datetime "started_at"
+    t.datetime "finished_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id"], name: "index_inbox_history_syncs_on_account_id"
+    t.index ["inbox_id"], name: "index_inbox_history_syncs_on_inbox_id", unique: true
+  end
+
   create_table "inbox_members", id: :serial, force: :cascade do |t|
     t.integer "user_id", null: false
     t.integer "inbox_id", null: false
@@ -1947,6 +1965,7 @@ ActiveRecord::Schema[7.1].define(version: 2026_12_14_130124) do
   add_foreign_key "data_export_batches", "data_exports", on_delete: :cascade
   add_foreign_key "data_exports", "accounts"
   add_foreign_key "data_exports", "users", column: "initiated_by_id", on_delete: :nullify
+  add_foreign_key "inbox_history_syncs", "inboxes", on_delete: :cascade
   add_foreign_key "inboxes", "portals"
   add_foreign_key "shopify_custom_apps", "accounts"
   add_foreign_key "user_sessions", "users"

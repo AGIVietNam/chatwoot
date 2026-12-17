@@ -1506,6 +1506,19 @@
       "DELETE_SUCCESS": "Assignment policy removed successfully",
       "DELETE_ERROR": "Failed to remove assignment policy"
     },
+    "HISTORY_SYNC": {
+      "TITLE": "Older conversations",
+      "NOT_STARTED": "Copy this page's earlier Messenger conversations into Chatwoot so agents and bots see the full history.",
+      "COUNTING": "Counting conversations on Facebook… {total} found so far",
+      "IMPORTING": "Copying conversations: {percent}% ({processed} of {total}), {messages} messages so far",
+      "COMPLETED": "History copied: {messages} messages from {total} conversations.",
+      "FAILED": "The copy stopped. Try again.",
+      "SKIPPED": "{skipped} conversations could not be read from Facebook and were skipped.",
+      "START": "Copy history",
+      "RESTART": "Copy again",
+      "RETRY": "Try again",
+      "START_ERROR": "Could not start copying the history. Please try again."
+    },
     "FACEBOOK_REAUTHORIZE": {
       "TITLE": "Reauthorize",
       "SUBTITLE": "Your Facebook connection has expired, please reconnect your Facebook page to continue services",

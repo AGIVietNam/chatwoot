@@ -15,6 +15,8 @@ class Api::V1::Accounts::CallbacksController < Api::V1::Accounts::BaseController
       sync_page_details(page_access_token, facebook_channel)
       set_avatar(@facebook_inbox, page_id)
     end
+    # A new inbox starts empty: copy the page's older conversations from Meta in the background, once the inbox is committed.
+    InboxHistorySync.start_for(@facebook_inbox)
   rescue CustomExceptions::Inbox::LimitExceeded => e
     render_error_response(e)
   rescue PageTokenMismatch

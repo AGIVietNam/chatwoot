@@ -12,6 +12,7 @@ import SettingsFieldSection from 'dashboard/components-next/Settings/SettingsFie
 import SettingsAccordion from 'dashboard/components-next/Settings/SettingsAccordion.vue';
 import inboxMixin from 'shared/mixins/inboxMixin';
 import FacebookReauthorize from './facebook/Reauthorize.vue';
+import FacebookHistorySync from './facebook/HistorySync.vue';
 import InstagramReauthorize from './channels/instagram/Reauthorize.vue';
 import TiktokReauthorize from './channels/tiktok/Reauthorize.vue';
 import DuplicateInboxBanner from './channels/instagram/DuplicateInboxBanner.vue';
@@ -69,6 +70,7 @@ export default {
     WhatsappCallingPage,
     CustomerSatisfactionPage,
     FacebookReauthorize,
+    FacebookHistorySync,
     GreetingsEditor,
     PreChatFormSettings,
     SettingIntroBanner,
@@ -889,6 +891,12 @@ export default {
         <FacebookReauthorize
           v-if="facebookUnauthorized"
           :inbox="inbox"
+          class="mb-4"
+          :class="bannerMaxWidth"
+        />
+        <FacebookHistorySync
+          v-if="isAFacebookInbox && !facebookUnauthorized"
+          :inbox-id="inbox.id"
           class="mb-4"
           :class="bannerMaxWidth"
         />
