@@ -39,6 +39,8 @@ describe Facebook::HistorySyncService do
   end
 
   before do
+    allow(Facebook::Messenger::Subscriptions).to receive(:subscribe).and_return(true)
+    allow(Facebook::Messenger::Subscriptions).to receive(:unsubscribe).and_return(true)
     allow(Koala::Facebook::API).to receive(:new).and_return(api)
     allow(api).to receive(:get_connections).with('t_1', 'messages', anything).and_return(page_class.new(messages_one, nil, false))
     allow(api).to receive(:get_connections).with('t_2', 'messages', anything).and_return(page_class.new(messages_two, nil, false))

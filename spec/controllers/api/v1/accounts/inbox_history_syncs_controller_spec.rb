@@ -1,6 +1,12 @@
 require 'rails_helper'
 
 RSpec.describe 'Inbox history sync API', type: :request do
+  # The page factory subscribes to Messenger on create; these specs do not call Meta.
+  before do
+    allow(Facebook::Messenger::Subscriptions).to receive(:subscribe).and_return(true)
+    allow(Facebook::Messenger::Subscriptions).to receive(:unsubscribe).and_return(true)
+  end
+
   let(:account) { create(:account) }
   let(:admin) { create(:user, account: account, role: :administrator) }
   let(:agent) { create(:user, account: account, role: :agent) }
