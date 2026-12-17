@@ -147,10 +147,10 @@ class Message < ApplicationRecord
   has_many :notifications, as: :primary_actor, dependent: :destroy_async
 
   # Channel builders can download attachments after inserting the message. Lock the conversation only when ready to commit.
-  before_commit :set_conversation_activity, on: :create
-  after_create_commit :execute_after_create_commit_callbacks
+  before_commit :set_conversation_activity, on: :create, unless: :history_import?
+  after_create_commit :execute_after_create_commit_callbacks, unless: :history_import?
 
-  after_update_commit :dispatch_update_event
+  after_update_commit :dispatch_update_event, unless: :history_import?
   after_commit :reindex_for_search, if: :should_index?, on: [:create, :update]
 
   def self.preload_payload(messages, available_records: [])
@@ -314,7 +314,14 @@ class Message < ApplicationRecord
     save!
   end
 
+  # Copied from Meta's history by the inbox history sync: old messages must not reach webhooks, agents, bots or customers.
+  def history_import?
+    additional_attributes.to_h['history_import'] == true
+  end
+
   def send_update_event
+    return if history_import?
+
     Rails.configuration.dispatcher.dispatch(MESSAGE_UPDATED, Time.zone.now, message: self, performed_by: Current.executed_by,
                                                                             previous_changes: previous_changes)
   end

@@ -70,6 +70,18 @@ RSpec.describe 'Callbacks API', type: :request do
         expect(koala_api).to have_received(:get_object).with('me', { fields: 'id' })
       end
 
+      it 'starts copying the older conversations of a newly registered page' do
+        expect do
+          post "/api/v1/accounts/#{account.id}/callbacks/register_facebook_page",
+               headers: admin.create_new_auth_token,
+               params: valid_params,
+               as: :json
+        end.to have_enqueued_job(Facebook::HistorySyncJob)
+
+        inbox = account.facebook_pages.find_by!(page_id: valid_params[:page_id]).inbox
+        expect(InboxHistorySync.find_by!(inbox_id: inbox.id)).to be_queued
+      end
+
       it 'registers a new facebook page with avatar' do
         buf = OpenURI::Buffer.new
         io = buf.io
@@ -96,6 +108,17 @@ RSpec.describe 'Callbacks API', type: :request do
 
         expect(response).to have_http_status(:unprocessable_entity)
         expect(account.inboxes.find_by(name: 'Test Inbox')).to be_nil
+      end
+
+      it 'copies no history when the page could not be registered' do
+        allow(koala_api).to receive(:get_object).with('me', { fields: 'id' }).and_return({ 'id' => 'another-page-id' })
+
+        expect do
+          post "/api/v1/accounts/#{account.id}/callbacks/register_facebook_page",
+               headers: admin.create_new_auth_token,
+               params: valid_params,
+               as: :json
+        end.not_to have_enqueued_job(Facebook::HistorySyncJob)
       end
 
       it 'does not register the page when the page access token is invalid' do
