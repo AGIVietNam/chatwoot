@@ -10,7 +10,8 @@ RSpec.describe 'Inbox history sync API', type: :request do
   let(:account) { create(:account) }
   let(:admin) { create(:user, account: account, role: :administrator) }
   let(:agent) { create(:user, account: account, role: :agent) }
-  let(:inbox) { create(:channel_facebook_page, account: account).inbox }
+  let(:channel) { create(:channel_facebook_page, account: account) }
+  let(:inbox) { create(:inbox, channel: channel, account: account) }
   let(:url) { "/api/v1/accounts/#{account.id}/inboxes/#{inbox.id}/history_sync" }
 
   describe 'GET /api/v1/accounts/{account.id}/inboxes/{inbox.id}/history_sync' do

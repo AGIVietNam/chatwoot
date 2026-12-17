@@ -14,6 +14,11 @@ describe Facebook::HistorySyncService do
         items.size
       end
 
+      # Koala's page is an Array: to_a is the list itself, not the struct members.
+      def to_a
+        items
+      end
+
       def paging
         more ? { 'cursors' => { 'after' => after }, 'next' => 'https://graph.facebook.com/next' } : {}
       end

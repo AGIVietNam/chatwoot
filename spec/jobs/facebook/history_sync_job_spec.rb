@@ -39,7 +39,7 @@ RSpec.describe Facebook::HistorySyncJob do
   it 'marks the run failed once the retries are used up, so the UI stops saying it is running' do
     allow(Facebook::HistorySyncService).to receive(:new).and_raise(Facebook::HistorySyncService::RateLimited, 'too many calls')
     job = described_class.new(sync.id)
-    job.executions = described_class::MAX_ATTEMPTS - 1
+    job.exception_executions[described_class::TRANSIENT_ERRORS.to_s] = described_class::MAX_ATTEMPTS - 1
 
     expect { job.perform_now }.not_to have_enqueued_job(described_class)
 
