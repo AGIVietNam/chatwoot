@@ -106,6 +106,16 @@ RSpec.describe Message do
           expect(message.webhook_sendable?).to eq(scenario[:expected])
         end
       end
+
+      it 'returns true for an activity message that carries an ad referral' do
+        message = create(:message, message_type: :activity, content_attributes: { referral: { ad_id: '123', source: 'ADS' } })
+        expect(message.webhook_sendable?).to be true
+      end
+
+      it 'returns false for an activity message without a referral' do
+        message = create(:message, message_type: :activity, content_attributes: { other: 'x' })
+        expect(message.webhook_sendable?).to be false
+      end
     end
   end
 

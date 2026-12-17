@@ -12,6 +12,51 @@ describe Messages::Facebook::MessageBuilder do
   let!(:incoming_fb_text_message) { Integrations::Facebook::MessageParser.new(message_object) }
   let(:fb_object) { double }
 
+  describe 'ad referral' do
+    let(:fb_user) do
+      { first_name: 'Jane', last_name: 'Dae', account_id: facebook_channel.inbox.account_id,
+        profile_pic: 'https://chatwoot-assets.local/sample.png' }.with_indifferent_access
+    end
+    let(:ad_referral) do
+      { ref: 'summer', source: 'ADS', type: 'OPEN_THREAD', ad_id: '120200000000001', ads_context_data: { ad_title: 'Da Nang 4N3D' } }
+    end
+
+    before do
+      allow(Koala::Facebook::API).to receive(:new).and_return(fb_object)
+      allow(fb_object).to receive(:get_object).and_return(fb_user)
+    end
+
+    def build_response(messaging)
+      Integrations::Facebook::MessageParser.new({ messaging: { sender: { id: 'psid-ad-1' }, recipient: { id: 'page-1' } }.merge(messaging) }.to_json)
+    end
+
+    it 'records the ad and still creates the message when the referral rides on a postback' do
+      response = build_response(postback: { mid: 'm_pb_1', title: 'Get Started', payload: 'GET_STARTED', referral: ad_referral })
+      described_class.new(response, facebook_channel.inbox).perform
+
+      conversation = facebook_channel.inbox.conversations.last
+      expect(conversation.additional_attributes['referral']['ad_id']).to eq('120200000000001')
+      expect(conversation.messages.activity.count).to eq(1)
+      expect(conversation.messages.incoming.last.content).to eq('Get Started')
+    end
+
+    it 'records the ad without an empty message when only a referral arrives' do
+      response = build_response(referral: ad_referral)
+      described_class.new(response, facebook_channel.inbox).perform
+
+      conversation = facebook_channel.inbox.conversations.last
+      expect(conversation.messages.incoming.count).to eq(0)
+      expect(conversation.messages.activity.last.content).to eq('Customer opened the chat from an ad: Da Nang 4N3D')
+    end
+
+    it 'does not record an ad on an agent echo' do
+      response = build_response(message: { mid: 'm_echo_ad', text: 'hi', is_echo: true, app_id: '1', referral: ad_referral })
+      described_class.new(response, facebook_channel.inbox, outgoing_echo: true).perform
+
+      expect(Message.activity.count).to eq(0)
+    end
+  end
+
   describe '#perform' do
     it 'creates contact and message for the facebook inbox' do
       allow(Koala::Facebook::API).to receive(:new).and_return(fb_object)

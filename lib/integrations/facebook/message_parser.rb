@@ -72,6 +72,15 @@ class Integrations::Facebook::MessageParser
     app_id.present? && app_id.to_s == GlobalConfigService.load('FB_APP_ID', '').to_s
   end
 
+  # Ad / m.me referral: a standalone `referral` event (existing thread), or inside a postback / message.
+  def referral
+    @messaging['referral'] || @messaging.dig('postback', 'referral') || @messaging.dig('message', 'referral')
+  end
+
+  def referral_only?
+    referral.present? && @messaging['message'].blank? && @messaging['postback'].blank?
+  end
+
   def in_reply_to_external_id
     @messaging.dig('message', 'reply_to', 'mid')
   end

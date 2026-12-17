@@ -450,6 +450,8 @@ en:
       instagram_deleted_story_content: This story is no longer available.
       instagram_shared_story_content: 'Shared story'
       instagram_shared_post_content: 'Shared post'
+      ad_referral: 'Customer opened the chat from an ad: %{ad}'
+      link_referral: 'Customer opened the chat from a link: %{ref}'
       deleted: This message was deleted
       whatsapp:
         list_button_label: 'Choose an item'

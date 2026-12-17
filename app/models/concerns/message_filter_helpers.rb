@@ -5,8 +5,13 @@ module MessageFilterHelpers
     incoming? || outgoing?
   end
 
+  # The ad referral activity is the only activity message that integrations need: it says which ad started the chat.
   def webhook_sendable?
-    incoming? || outgoing? || template?
+    incoming? || outgoing? || template? || ad_referral_activity?
+  end
+
+  def ad_referral_activity?
+    activity? && content_attributes['referral'].present?
   end
 
   def slack_hook_sendable?

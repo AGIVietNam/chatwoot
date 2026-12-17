@@ -11,7 +11,7 @@ class Webhooks::InstagramEventsJob < MutexApplicationJob
   retry_on_lock_conflict wait: ->(executions) { executions.seconds }, attempts: 3, on_exhaustion: :process_without_lock
 
   # @return [Array] We will support further events like reaction or seen in future
-  SUPPORTED_EVENTS = [:message, :read, :postback].freeze
+  SUPPORTED_EVENTS = [:message, :read, :postback, :referral].freeze
 
   def perform(entries)
     @entries = entries
@@ -148,6 +148,11 @@ class Webhooks::InstagramEventsJob < MutexApplicationJob
       text: messaging[:postback][:title]
     }
     message(messaging.merge(message: postback_message), channel)
+  end
+
+  # A customer who already has a thread opens it again from an ad: the referral arrives alone, without a message.
+  def referral(messaging, channel)
+    message(messaging.merge(message: { referral: messaging[:referral] }), channel)
   end
 
   def messages(entry)

@@ -45,6 +45,9 @@ class Messages::Facebook::MessageBuilder < Messages::Messenger::MessageBuilder
   end
 
   def build_message
+    record_ad_referral
+    return if @response.referral_only?
+
     @message = conversation.messages.create!(message_params)
 
     @attachments.each do |attachment|
@@ -76,6 +79,12 @@ class Messages::Facebook::MessageBuilder < Messages::Messenger::MessageBuilder
     Conversation.create!(conversation_params.merge(
                            contact_inbox_id: @contact_inbox.id
                          ))
+  end
+
+  def record_ad_referral
+    return if @outgoing_echo
+
+    Messages::Messenger::AdReferralRecorder.new(conversation, @response.referral).perform
   end
 
   def location_params(attachment)
