@@ -62,9 +62,13 @@ class Messages::Facebook::HistoryMessageBuilder < Messages::Messenger::MessageBu
     )
   end
 
-  # Nobody is waiting on an old resolved conversation, and its last activity is its newest copied message.
+  # Nobody is waiting on an old resolved conversation, its last activity is its newest copied message, and agents have
+  # nothing unread in it: everything in it happened before the copy.
   def settle_history_conversation(conversation, last_message_time)
-    attributes = { last_activity_at: last_message_time, last_message_at: last_message_time, waiting_since: nil }
+    attributes = {
+      last_activity_at: last_message_time, last_message_at: last_message_time, waiting_since: nil,
+      agent_last_seen_at: last_message_time, assignee_last_seen_at: last_message_time
+    }
     conversation.update_columns(attributes) # rubocop:disable Rails/SkipsModelValidations
   end
 
