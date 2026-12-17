@@ -11,6 +11,19 @@ const props = defineProps({
 
 const POLL_INTERVAL_MS = 5000;
 const RUNNING_STATUSES = ['queued', 'counting', 'importing'];
+// Neon rainbow fill with a soft glow; hue rotation makes every colour travel through the bar.
+// Tailwind only generates classes it finds as literal text, so these must not be built at runtime.
+const PROGRESS_FILL = [
+  '[&::-webkit-progress-value]:rounded-full',
+  '[&::-webkit-progress-value]:transition-all',
+  '[&::-webkit-progress-value]:duration-500',
+  '[&::-webkit-progress-value]:animate-rainbow-shift',
+  '[&::-webkit-progress-value]:bg-[linear-gradient(90deg,#ff2d95,#ff7a00,#ffe600,#39ff14,#00f0ff,#3d5afe,#b517ff,#ff2d95)]',
+  '[&::-moz-progress-bar]:rounded-full',
+  '[&::-moz-progress-bar]:animate-rainbow-shift',
+  '[&::-moz-progress-bar]:bg-[linear-gradient(90deg,#ff2d95,#ff7a00,#ffe600,#39ff14,#00f0ff,#3d5afe,#b517ff,#ff2d95)]',
+  'shadow-[0_0_8px_1px_rgba(0,240,255,0.45),0_0_16px_2px_rgba(255,45,149,0.25)]',
+];
 
 const { t } = useI18n();
 
@@ -113,7 +126,8 @@ onBeforeUnmount(stopPolling);
       v-if="isRunning || status === 'completed'"
       :value="isCounting ? undefined : percent"
       max="100"
-      class="block w-full h-1.5 overflow-hidden border-0 rounded-full appearance-none bg-n-alpha-2 [&::-webkit-progress-bar]:bg-n-alpha-2 [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-n-brand [&::-webkit-progress-value]:transition-all [&::-webkit-progress-value]:duration-500 [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-n-brand"
+      class="block w-full h-2 overflow-hidden border-0 rounded-full appearance-none bg-n-alpha-2 [&::-webkit-progress-bar]:bg-n-alpha-2"
+      :class="[PROGRESS_FILL]"
       data-testid="history-sync-progress"
     />
     <p v-if="counts.skipped > 0 && !isRunning" class="text-xs text-n-slate-11">
