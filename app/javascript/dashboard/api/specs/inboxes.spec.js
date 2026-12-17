@@ -14,6 +14,8 @@ describe('#InboxesAPI', () => {
     expect(inboxesAPI).toHaveProperty('setAgentBot');
     expect(inboxesAPI).toHaveProperty('syncTemplates');
     expect(inboxesAPI).toHaveProperty('getMessageTemplates');
+    expect(inboxesAPI).toHaveProperty('getHistorySync');
+    expect(inboxesAPI).toHaveProperty('startHistorySync');
   });
 
   describe('API calls', () => {
@@ -48,6 +50,20 @@ describe('#InboxesAPI', () => {
       inboxesAPI.syncTemplates(2);
       expect(axiosMock.post).toHaveBeenCalledWith(
         '/api/v1/inboxes/2/sync_templates'
+      );
+    });
+
+    it('#getHistorySync', () => {
+      inboxesAPI.getHistorySync(2);
+      expect(axiosMock.get).toHaveBeenCalledWith(
+        '/api/v1/inboxes/2/history_sync'
+      );
+    });
+
+    it('#startHistorySync', () => {
+      inboxesAPI.startHistorySync(2);
+      expect(axiosMock.post).toHaveBeenCalledWith(
+        '/api/v1/inboxes/2/history_sync'
       );
     });
 

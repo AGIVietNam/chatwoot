@@ -29,6 +29,14 @@ class Inboxes extends CacheEnabledApiClient {
     });
   }
 
+  getHistorySync(inboxId) {
+    return axios.get(`${this.url}/${inboxId}/history_sync`);
+  }
+
+  startHistorySync(inboxId) {
+    return axios.post(`${this.url}/${inboxId}/history_sync`);
+  }
+
   syncTemplates(inboxId) {
     return axios.post(`${this.url}/${inboxId}/sync_templates`);
   }
