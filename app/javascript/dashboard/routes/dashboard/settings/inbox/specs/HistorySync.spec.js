@@ -10,6 +10,17 @@ vi.mock('vue-i18n', () => ({
   }),
 }));
 vi.mock('dashboard/composables', () => ({ useAlert: vi.fn() }));
+const push = vi.fn();
+const updateUISettings = vi.fn();
+vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }));
+vi.mock('dashboard/composables/useUISettings', () => ({
+  useUISettings: () => ({
+    uiSettings: {
+      value: { conversations_filter_by: { order_by: 'created_at' } },
+    },
+    updateUISettings,
+  }),
+}));
 vi.mock('dashboard/api/inboxes', () => ({
   default: { getHistorySync: vi.fn(), startHistorySync: vi.fn() },
 }));
@@ -71,7 +82,9 @@ describe('Facebook HistorySync', () => {
     expect(
       wrapper.find('[data-testid="history-sync-status"]').text()
     ).toContain('"percent":25');
-    expect(wrapper.find('button').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="history-sync-action"]').exists()).toBe(
+      false
+    );
 
     inboxesAPI.getHistorySync.mockResolvedValue({
       data: syncState({ progress_percent: 50, processed_conversations: 20 }),
@@ -140,7 +153,7 @@ describe('Facebook HistorySync', () => {
     const wrapper = mountComponent();
     await flushPromises();
 
-    await wrapper.find('button').trigger('click');
+    await wrapper.find('[data-testid="history-sync-action"]').trigger('click');
     await flushPromises();
 
     expect(inboxesAPI.startHistorySync).toHaveBeenCalledWith(3);
@@ -155,11 +168,46 @@ describe('Facebook HistorySync', () => {
     const wrapper = mountComponent();
     await flushPromises();
 
-    await wrapper.find('button').trigger('click');
+    await wrapper.find('[data-testid="history-sync-action"]').trigger('click');
     await flushPromises();
 
     expect(useAlert).toHaveBeenCalledWith(
       'INBOX_MGMT.HISTORY_SYNC.START_ERROR'
+    );
+  });
+
+  it('opens the inbox on the resolved tab, where the copied conversations are', async () => {
+    inboxesAPI.getHistorySync.mockResolvedValue({
+      data: syncState({ status: 'completed', progress_percent: 100 }),
+    });
+    const wrapper = mountComponent();
+    await flushPromises();
+
+    await wrapper.find('[data-testid="history-sync-view"]').trigger('click');
+
+    expect(updateUISettings).toHaveBeenCalledWith({
+      conversations_filter_by: { order_by: 'created_at', status: 'resolved' },
+    });
+    expect(push).toHaveBeenCalledWith({
+      name: 'inbox_dashboard',
+      params: { inbox_id: 3 },
+      query: { assignee: 'all' },
+    });
+  });
+
+  it('has nothing to view before any conversation was copied', async () => {
+    inboxesAPI.getHistorySync.mockResolvedValue({
+      data: syncState({
+        status: 'not_started',
+        progress_percent: null,
+        processed_conversations: 0,
+      }),
+    });
+    const wrapper = mountComponent();
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="history-sync-view"]').exists()).toBe(
+      false
     );
   });
 

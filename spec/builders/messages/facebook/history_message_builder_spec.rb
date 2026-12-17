@@ -38,6 +38,14 @@ describe Messages::Facebook::HistoryMessageBuilder do
     )
   end
 
+  it 'leaves nothing unread in a history conversation' do
+    builder.import([older, reply])
+
+    conversation = inbox.conversations.sole
+    expect(conversation.agent_last_seen_at).to eq(Time.zone.parse('2026-01-05T03:05:00Z'))
+    expect(conversation.unread_incoming_messages).to be_empty
+  end
+
   it 'skips messages that are already stored, so a rerun adds nothing' do
     builder.import([older, reply])
 

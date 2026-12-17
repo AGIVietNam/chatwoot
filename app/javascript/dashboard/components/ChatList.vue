@@ -79,7 +79,13 @@ const { buildConversationPath, buildConversationListPath } =
 
 const resolveAttributesModalRef = ref(null);
 
-const activeAssigneeTab = ref(wootConstants.ASSIGNEE_TYPE.ME);
+// `?assignee=all` (or unassigned) lets a link open the list on another tab than "Mine".
+const initialAssigneeTab = Object.values(wootConstants.ASSIGNEE_TYPE).includes(
+  route.query.assignee
+)
+  ? route.query.assignee
+  : wootConstants.ASSIGNEE_TYPE.ME;
+const activeAssigneeTab = ref(initialAssigneeTab);
 const activeStatus = ref(wootConstants.STATUS_TYPE.OPEN);
 const sortOptions = useMapGetter('getConversationSortOptions');
 const accountUIFlags = useMapGetter('accounts/getUIFlags');

@@ -255,9 +255,9 @@ const tailwindConfig = {
         '0%': { opacity: 0, transform: 'translateY(0.5rem)' },
         '100%': { opacity: 1, transform: 'translateY(0)' },
       },
-      'rainbow-shift': {
-        '0%': { filter: 'hue-rotate(0deg)' },
-        '100%': { filter: 'hue-rotate(360deg)' },
+      'rainbow-slide': {
+        '0%': { backgroundPosition: '0% 50%' },
+        '100%': { backgroundPosition: '100% 50%' },
       },
       'loader-pulse': {
         '0%': { opacity: 0.4 },
@@ -317,7 +317,7 @@ const tailwindConfig = {
       ...defaultTheme.animation,
       wiggle: 'wiggle 0.5s ease-in-out',
       'fade-in-up': 'fade-in-up 0.3s ease-out',
-      'rainbow-shift': 'rainbow-shift 4s linear infinite',
+      'rainbow-slide': 'rainbow-slide 3s linear infinite',
       'loader-pulse': 'loader-pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite',
       'card-select': 'card-select 0.25s ease-in-out',
       shake: 'shake 0.3s ease-in-out 0s 2',
