@@ -1517,6 +1517,7 @@
       "START": "Copy history",
       "RESTART": "Copy again",
       "RETRY": "Try again",
+      "VIEW": "View copied conversations",
       "START_ERROR": "Could not start copying the history. Please try again."
     },
     "FACEBOOK_REAUTHORIZE": {

@@ -1,7 +1,10 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
 import { useAlert } from 'dashboard/composables';
+import { useUISettings } from 'dashboard/composables/useUISettings';
+import wootConstants from 'dashboard/constants/globals';
 import inboxesAPI from 'dashboard/api/inboxes';
 import Button from 'dashboard/components-next/button/Button.vue';
 
@@ -11,21 +14,25 @@ const props = defineProps({
 
 const POLL_INTERVAL_MS = 5000;
 const RUNNING_STATUSES = ['queued', 'counting', 'importing'];
-// Neon rainbow fill with a soft glow; hue rotation makes every colour travel through the bar.
-// Tailwind only generates classes it finds as literal text, so these must not be built at runtime.
+// Neon rainbow that slides along the filled part at full brightness. The gradient repeats its colours twice and is drawn
+// 200% wide, so moving it by half its width loops seamlessly. Tailwind only generates literal class strings.
 const PROGRESS_FILL = [
   '[&::-webkit-progress-value]:rounded-full',
   '[&::-webkit-progress-value]:transition-all',
   '[&::-webkit-progress-value]:duration-500',
-  '[&::-webkit-progress-value]:animate-rainbow-shift',
-  '[&::-webkit-progress-value]:bg-[linear-gradient(90deg,#ff2d95,#ff7a00,#ffe600,#39ff14,#00f0ff,#3d5afe,#b517ff,#ff2d95)]',
+  '[&::-webkit-progress-value]:animate-rainbow-slide',
+  '[&::-webkit-progress-value]:bg-[length:200%_100%]',
+  '[&::-webkit-progress-value]:bg-[linear-gradient(90deg,#ff2d95,#ff7a00,#ffe600,#39ff14,#00f0ff,#3d5afe,#b517ff,#ff2d95,#ff7a00,#ffe600,#39ff14,#00f0ff,#3d5afe,#b517ff,#ff2d95)]',
   '[&::-moz-progress-bar]:rounded-full',
-  '[&::-moz-progress-bar]:animate-rainbow-shift',
-  '[&::-moz-progress-bar]:bg-[linear-gradient(90deg,#ff2d95,#ff7a00,#ffe600,#39ff14,#00f0ff,#3d5afe,#b517ff,#ff2d95)]',
+  '[&::-moz-progress-bar]:animate-rainbow-slide',
+  '[&::-moz-progress-bar]:bg-[length:200%_100%]',
+  '[&::-moz-progress-bar]:bg-[linear-gradient(90deg,#ff2d95,#ff7a00,#ffe600,#39ff14,#00f0ff,#3d5afe,#b517ff,#ff2d95,#ff7a00,#ffe600,#39ff14,#00f0ff,#3d5afe,#b517ff,#ff2d95)]',
   'shadow-[0_0_8px_1px_rgba(0,240,255,0.45),0_0_16px_2px_rgba(255,45,149,0.25)]',
 ];
 
 const { t } = useI18n();
+const router = useRouter();
+const { uiSettings, updateUISettings } = useUISettings();
 
 const sync = ref(null);
 const isStarting = ref(false);
@@ -58,12 +65,30 @@ const statusText = computed(() => {
   return sync.value?.error_message || t('INBOX_MGMT.HISTORY_SYNC.FAILED');
 });
 
+const hasCopiedConversations = computed(() => counts.value.processed > 0);
+
 const buttonLabel = computed(() => {
   if (status.value === 'not_started') return t('INBOX_MGMT.HISTORY_SYNC.START');
   return status.value === 'failed'
     ? t('INBOX_MGMT.HISTORY_SYNC.RETRY')
     : t('INBOX_MGMT.HISTORY_SYNC.RESTART');
 });
+
+// Copied conversations are resolved and unassigned, so the inbox list (Open, Mine by default) would hide them:
+// switch the status filter and open the All tab.
+const viewCopiedConversations = () => {
+  updateUISettings({
+    conversations_filter_by: {
+      ...uiSettings.value.conversations_filter_by,
+      status: wootConstants.STATUS_TYPE.RESOLVED,
+    },
+  });
+  router.push({
+    name: 'inbox_dashboard',
+    params: { inbox_id: props.inboxId },
+    query: { assignee: wootConstants.ASSIGNEE_TYPE.ALL },
+  });
+};
 
 const stopPolling = () => {
   clearTimeout(pollTimer);
@@ -112,15 +137,27 @@ onBeforeUnmount(stopPolling);
           {{ statusText }}
         </p>
       </div>
-      <Button
-        v-if="!isRunning && sync"
-        :label="buttonLabel"
-        :is-loading="isStarting"
-        size="sm"
-        variant="faded"
-        color="slate"
-        @click="startSync"
-      />
+      <div class="flex items-center gap-2 shrink-0">
+        <Button
+          v-if="hasCopiedConversations"
+          :label="t('INBOX_MGMT.HISTORY_SYNC.VIEW')"
+          size="sm"
+          variant="faded"
+          color="blue"
+          data-testid="history-sync-view"
+          @click="viewCopiedConversations"
+        />
+        <Button
+          v-if="!isRunning && sync"
+          :label="buttonLabel"
+          :is-loading="isStarting"
+          size="sm"
+          variant="faded"
+          color="slate"
+          data-testid="history-sync-action"
+          @click="startSync"
+        />
+      </div>
     </div>
     <progress
       v-if="isRunning || status === 'completed'"
